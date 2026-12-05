@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz des Blocs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  /* Un monde en blocs : ciel, nuages carrés, sol d'herbe et de terre ; la carte est un panneau de pierre. */
+  :root {
+    --sky: #7fb8ff;
+    --sky-low: #b8dcff;
+    --grass: #5fa832;
+    --grass-dark: #3f7d1f;
+    --dirt: #8a5a33;
+    --dirt-dark: #6b4325;
+    --stone: #3a3d42;
+    --stone-light: #5b5f66;
+    --emerald: #29d06b;
+    --gold: #ffd84a;
+    --ink: #f5f5f0;
+    --muted: #c3c7cc;
+    --good: #46e07a;
+    --bad: #ff5c5c;
+    --display: "Silkscreen", "Courier New", monospace;
+    --body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; font-family: var(--body); color: var(--ink); overflow-x: hidden;
+    background: linear-gradient(180deg, var(--sky) 0%, var(--sky-low) 70%);
+    background-color: var(--sky);
+    image-rendering: pixelated;
+  }
+  #world, #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #fx { z-index: 20; }
+
+  main { position: relative; z-index: 5; min-height: 100%; display: grid; place-items: center; padding: 32px max(16px, 4vw) 140px; }
+
+  /* Panneau de pierre à bord pixelisé */
+  .card {
+    width: min(720px, 100%); padding: clamp(22px, 4vw, 40px);
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 6px, transparent 6px 12px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.03) 0 6px, transparent 6px 12px),
+      var(--stone);
+    border: 4px solid #111;
+    box-shadow: inset 4px 4px 0 var(--stone-light), inset -4px -4px 0 #26282c, 8px 8px 0 rgba(0,0,0,.35);
+    animation: cardIn .35s steps(5) both;
+  }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+  [hidden] { display: none !important; }
+
+  h1, h2 { font-family: var(--display); font-weight: 700; margin: 0; text-wrap: balance; }
+  .title { text-align: center; }
+  .title .block-icon { width: 64px; height: 64px; margin: 0 auto 10px; display: block; animation: bob 2s steps(4) infinite; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  .title h1 {
+    font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.05; color: #f2f2f2;
+    text-shadow: 4px 4px 0 #1b1b1b, -2px -2px 0 #6d7177;
+  }
+  .title h1 span { color: var(--gold); }
+  .title p { color: var(--muted); margin: 14px 0 0; font-size: 1.05rem; }
+
+  .field { margin-top: 22px; }
+  .field-label { font-family: var(--display); font-size: .9rem; text-transform: uppercase; color: var(--gold); margin-bottom: 10px; text-shadow: 2px 2px 0 #000; }
+  .options { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* Boutons façon bloc : relief clair en haut à gauche, sombre en bas à droite */
+  .opt, .answer, .btn {
+    border: 3px solid #111; cursor: pointer; color: var(--ink);
+    background: #6f7379;
+    box-shadow: inset 3px 3px 0 rgba(255,255,255,.3), inset -3px -3px 0 rgba(0,0,0,.35);
+    transition: transform .08s, background .15s, filter .15s;
+  }
+  .opt { flex: 1 1 auto; min-width: 100px; padding: 11px 14px; font: 800 1rem var(--body); text-shadow: 1px 1px 0 #000; }
+  .opt:hover, .answer:hover:not(:disabled) { filter: brightness(1.15); }
+  .opt:active, .btn:active, .answer:active:not(:disabled) { transform: translateY(2px); box-shadow: inset -3px -3px 0 rgba(255,255,255,.2), inset 3px 3px 0 rgba(0,0,0,.35); }
+  .opt[aria-pressed="true"] { background: var(--grass); outline: 3px solid var(--gold); outline-offset: -1px; }
+  .opt small { display: block; font-weight: 600; color: #e6e6e6; font-size: .78rem; margin-top: 2px; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 30px;
+    font: 700 1.15rem var(--display); background: var(--grass); text-shadow: 2px 2px 0 #1e4a0c; }
+  .btn.ghost { background: #6f7379; text-shadow: 2px 2px 0 #000; }
+  .center { text-align: center; }
+  .start-row { margin-top: 28px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .best { color: var(--muted); font-size: .95rem; }
+  .best b { color: var(--gold); font-variant-numeric: tabular-nums; }
+
+
+  /* Question */
+  .hud { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .pill { padding: 6px 12px; background: rgba(0,0,0,.35); border: 2px solid #111; font-weight: 800; font-size: .92rem; font-variant-numeric: tabular-nums; }
+  .pill.score { color: var(--gold); }
+  .pill.streak { color: #ff9b4a; }
+  .xp { display: flex; gap: 3px; margin-bottom: 12px; }
+  .xp span { flex: 1; height: 10px; background: #1f2a1a; border: 2px solid #111; transition: background .2s; }
+  .xp span.ok { background: var(--emerald); } .xp span.ko { background: var(--bad); } .xp span.now { background: var(--gold); }
+  .hunger { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font: 700 .8rem var(--display); color: var(--muted); }
+  .timer { flex: 1; height: 14px; background: #1b1b1b; border: 3px solid #111; overflow: hidden; }
+  .timer i { display: block; height: 100%; width: 100%; transform-origin: left;
+    background: repeating-linear-gradient(90deg, #ff4d4d 0 12px, #c42a2a 12px 14px); }
+  .tag { display: inline-block; padding: 4px 10px; background: rgba(41,208,107,.18); border: 2px solid var(--emerald); color: #b7ffd1; font: 700 .78rem var(--display); text-transform: uppercase; }
+  .question { font-family: var(--body); font-weight: 800; font-size: clamp(1.25rem, 3.4vw, 1.7rem); line-height: 1.3; margin: 12px 0 22px; text-shadow: 2px 2px 0 #000; }
+  .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 560px) { .answers { grid-template-columns: 1fr; } }
+  .answer { display: flex; align-items: center; gap: 12px; text-align: left; padding: 13px 15px; font: 800 1.02rem var(--body); text-shadow: 1px 1px 0 #000; }
+  .answer .key { flex: none; width: 30px; height: 30px; display: grid; place-items: center; background: rgba(0,0,0,.35); border: 2px solid #111; font: 700 .9rem var(--display); color: var(--gold); }
+  .answer:disabled { cursor: default; }
+  .answer.correct { background: var(--grass); }
+  .answer.correct .key { background: var(--emerald); color: #053; }
+  .answer.wrong { background: #a83232; animation: shake .3s steps(4); }
+  .answer.dim { opacity: .45; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+  #feedback > * { animation: cardIn .25s steps(4) both; }
+  .feedback { margin-top: 20px; padding: 14px 16px; background: rgba(0,0,0,.35); border: 3px solid #111; }
+  .feedback .verdict { font: 700 1.05rem var(--display); }
+  .feedback .verdict.ok { color: var(--good); } .feedback .verdict.ko { color: var(--bad); }
+  .feedback p { margin: 6px 0 0; color: var(--muted); }
+  /* Le bouton Suivante est sur sa propre ligne, bien en dessous des réponses,
+     pour qu'un double-clic ne tombe pas sur une réponse de la question suivante. */
+  .next-row { margin-top: 36px; display: flex; justify-content: center; }
+  .next-row .btn { padding: 13px 34px; font-size: 1.05rem; }
+
+  /* Résultats */
+  .rank { color: var(--gold); font: 700 1rem var(--display); text-transform: uppercase; text-shadow: 2px 2px 0 #000; }
+  #end-title { font-size: clamp(1.2rem, 4vw, 1.6rem); margin-top: 8px; text-shadow: 3px 3px 0 #000; }
+  .gems { display: flex; justify-content: center; gap: 16px; margin: 16px 0; }
+  .gem { width: 44px; height: 44px; transform: rotate(45deg); background: #2a2d31; border: 3px solid #111; }
+  .gem.on { background: linear-gradient(135deg, #b6ffd0 0 25%, var(--emerald) 25% 70%, #128a44 70%); animation: pop .4s steps(4) both; }
+  @keyframes pop { from { transform: rotate(45deg) scale(0); } to { transform: rotate(45deg) scale(1); } }
+  .big-score { font: 700 clamp(2.6rem, 9vw, 4rem) var(--display); color: var(--gold); line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 4px 4px 0 #5a4200; }
+  .result-sub { color: var(--muted); margin: 10px 0 0; font-size: 1.05rem; }
+  .new-best { display: inline-block; margin-top: 12px; padding: 6px 12px; background: var(--gold); color: #3a2a00; font: 700 .85rem var(--display); border: 3px solid #111; }
+  .review { margin-top: 22px; text-align: left; display: grid; gap: 6px; max-height: 270px; overflow-y: auto; padding-right: 4px; }
+  .review div { padding: 9px 12px; background: rgba(0,0,0,.3); border-left: 5px solid var(--emerald); font-size: .95rem; }
+  .review div.ko { border-left-color: var(--bad); }
+  .review b { display: block; }
+  .review span { color: var(--muted); }
+  .end-actions { margin-top: 22px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  /* Taille de la banque de questions, dans le coin inférieur droit */
+  .bank-info { position: fixed; right: 16px; bottom: 16px; z-index: 30; padding: 6px 12px;
+    background: rgba(0,0,0,.6); border: 2px solid #111; color: var(--ink);
+    font: 700 .82rem var(--body); font-variant-numeric: tabular-nums; text-shadow: 1px 1px 0 #000; }
+  .bank-info b { color: var(--gold); }
+  .notice { margin-top: 14px; padding: 8px 12px; background: rgba(0,0,0,.5); color: var(--ink); font-size: .88rem; text-align: center; }
+
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="world" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<main>
+  <!-- Accueil -->
+  <section class="card" id="screen-home">
+    <div class="title">
+      <svg class="block-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="16" height="16" fill="#8a5a33"/>
+        <rect width="16" height="5" fill="#5fa832"/>
+        <rect y="5" width="2" height="2" fill="#5fa832"/><rect x="5" y="5" width="2" height="1" fill="#5fa832"/><rect x="10" y="5" width="3" height="2" fill="#5fa832"/>
+        <rect x="2" y="1" width="2" height="1" fill="#7cc443"/><rect x="9" y="2" width="2" height="1" fill="#3f7d1f"/><rect x="13" y="1" width="1" height="2" fill="#7cc443"/>
+        <rect x="3" y="9" width="2" height="2" fill="#6b4325"/><rect x="10" y="11" width="2" height="1" fill="#6b4325"/><rect x="7" y="13" width="1" height="2" fill="#a8744a"/><rect x="13" y="8" width="1" height="1" fill="#a8744a"/>
+      </svg>
+      <h1>Quiz des <span>Blocs</span></h1>
+      <p>Des centaines de questions sur Minecraft et ses jeux dérivés, pour les petits et grands mineurs.</p>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Thème</div>
+      <div class="options" data-group="theme">
+        <button class="opt" data-value="tous" aria-pressed="true">Tout l'univers</button>
+        <button class="opt" data-value="survie">Survie &amp; craft</button>
+        <button class="opt" data-value="mobs">Mobs</button>
+        <button class="opt" data-value="redstone">Redstone &amp; magie</button>
+        <button class="opt" data-value="derives">Jeux dérivés</button>
+        <button class="opt" data-value="minerais">Minerais &amp; grottes</button>
+        <button class="opt" data-value="potions">Potions</button>
+        <button class="opt" data-value="structures">Structures</button>
+        <button class="opt" data-value="histoire">Histoire du jeu</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Difficulté</div>
+      <div class="options" data-group="level">
+        <button class="opt" data-value="facile" aria-pressed="true">Facile<small>Mode paisible</small></button>
+        <button class="opt" data-value="moyen">Moyen<small>Mode survie</small></button>
+        <button class="opt" data-value="expert">Expert<small>Mode hardcore</small></button>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Nombre de questions</div>
+      <div class="options" data-group="count">
+        <button class="opt" data-value="5">5</button>
+        <button class="opt" data-value="10" aria-pressed="true">10</button>
+        <button class="opt" data-value="15">15</button>
+        <button class="opt" data-value="20">20</button>
+        <button class="opt" data-value="25">25</button>
+        <button class="opt" data-value="30">30</button>
+      </div>
+    </div>
+
+    <div class="start-row">
+      <button class="btn" id="start">⛏ Jouer</button>
+      <div class="best" id="best"></div>
+    </div>
+  </section>
+
+  <!-- Question -->
+  <section class="card" id="screen-question" hidden>
+    <div class="hud">
+      <span class="pill" id="q-count">Question 1 / 10</span>
+      <span class="pill streak" id="q-streak" hidden></span>
+      <span class="pill score" id="q-score">0 XP</span>
+    </div>
+    <div class="xp" id="dots"></div>
+    <div class="hunger"><span>TEMPS</span><div class="timer"><i id="timer-bar"></i></div></div>
+    <span class="tag" id="q-tag"></span>
+    <h2 class="question" id="q-text"></h2>
+    <div class="answers" id="answers"></div>
+    <div id="feedback" hidden>
+      <div class="feedback">
+        <div class="verdict" id="verdict"></div>
+        <p id="explanation"></p>
+      </div>
+      <div class="next-row"><button class="btn" id="next">Suivante</button></div>
+    </div>
+  </section>
+
+  <!-- Résultats -->
+  <section class="card center" id="screen-end" hidden>
+    <div class="rank" id="end-rank"></div>
+    <h2 id="end-title">Bravo !</h2>
+    <div class="gems" id="gems"><span class="gem"></span><span class="gem"></span><span class="gem"></span></div>
+    <div class="big-score" id="end-score">0</div>
+    <p class="result-sub" id="end-sub"></p>
+    <div id="end-best"></div>
+    <div class="review" id="review"></div>
+    <div class="end-actions">
+      <button class="btn" id="replay">Rejouer</button>
+      <button class="btn ghost" id="home">Changer les réglages</button>
+    </div>
+  </section>
+  <div class="notice" id="notice" hidden></div>
+</main>
+<div class="bank-info" id="bank-info"></div>
+
+<!-- Les questions : fichier créé par generer-banque.bat (on peut le corriger à la main) -->
+<script src="banque-questions.js" charset="utf-8"></script>
+
+<script>
+(function () {
+  "use strict";
+  var TIME = 20;
+  var reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Questions de secours si Claude n'est pas disponible
+  var BACKUP = [
+    { question: "Quel mob siffle puis explose quand il s'approche du joueur ?", choices: ["Zombie", "Creeper", "Squelette", "Araignée"], answer: 1, tag: "Mobs", explanation: "Le Creeper explose en détruisant les blocs autour de lui." },
+    { question: "Combien de blocs d'obsidienne faut-il au minimum pour un portail du Nether ?", choices: ["8", "10", "12", "14"], answer: 1, tag: "Survie", explanation: "Sans les coins, 10 blocs d'obsidienne suffisent pour le cadre." },
+    { question: "Quelle pioche faut-il au minimum pour miner du diamant ?", choices: ["En bois", "En pierre", "En fer", "En or"], answer: 2, tag: "Survie", explanation: "Il faut au moins une pioche en fer pour récupérer le diamant." },
+    { question: "Quel est le boss qui garde la dimension de l'End ?", choices: ["Le Wither", "Le Gardien", "Le Dragon de l'Ender", "Le Warden"], answer: 2, tag: "Mobs", explanation: "Le Dragon de l'Ender attend le joueur sur l'île principale de l'End." },
+    { question: "Qui a créé Minecraft ?", choices: ["Markus « Notch » Persson", "Jens Bergensten", "Gabe Newell", "Shigeru Miyamoto"], answer: 0, tag: "Histoire", explanation: "Markus Persson, dit Notch, a inventé Minecraft en 2009." },
+    { question: "Quelle entreprise a racheté Mojang en 2014 ?", choices: ["Sony", "Nintendo", "Microsoft", "Ubisoft"], answer: 2, tag: "Histoire", explanation: "Microsoft a racheté Mojang en 2014 pour 2,5 milliards de dollars." },
+    { question: "Quel objet faut-il donner à un loup pour l'apprivoiser ?", choices: ["Un os", "De la viande crue", "Un poisson", "Du blé"], answer: 0, tag: "Mobs", explanation: "Il faut lui donner des os jusqu'à ce qu'il porte un collier." },
+    { question: "Combien de lingots de fer faut-il pour une armure en fer complète ?", choices: ["20", "22", "24", "26"], answer: 2, tag: "Survie", explanation: "Casque 5, plastron 8, jambières 7 et bottes 4 : 24 lingots." },
+    { question: "Quel mob se téléporte et devient hostile si on le regarde dans les yeux ?", choices: ["Le Shulker", "L'Enderman", "Le Fantôme", "Le Blaze"], answer: 1, tag: "Mobs", explanation: "L'Enderman attaque quand le joueur le fixe du regard." },
+    { question: "Quel objet le Blaze peut-il laisser tomber ?", choices: ["Une perle de l'Ender", "Un bâton de Blaze", "De la poudre à canon", "Une larme de Ghast"], answer: 1, tag: "Mobs", explanation: "Le bâton de Blaze sert à fabriquer l'alambic et la poudre de Blaze." },
+    { question: "Combien de lingots de fer faut-il pour fabriquer un seau ?", choices: ["2", "3", "4", "5"], answer: 1, tag: "Survie", explanation: "Trois lingots de fer disposés en V donnent un seau." },
+    { question: "De quel genre de jeu est Minecraft Dungeons ?", choices: ["Jeu de course", "Action-aventure en donjons", "Jeu de cartes", "Simulation de ferme"], answer: 1, tag: "Minecraft Dungeons", explanation: "Minecraft Dungeons est un jeu d'action-aventure en vue de dessus, sorti en 2020." },
+    { question: "Quel cristal violet trouve-t-on dans les géodes, sous la terre ?", choices: ["Le quartz", "L'améthyste", "L'émeraude", "Le diamant"], answer: 1, tag: "Minerais & grottes", explanation: "Les géodes d'améthyste sont entourées de calcite et de basalte lisse." },
+    { question: "Quel minerai donne de la poudre rouge quand on le mine ?", choices: ["Le charbon", "Le lapis-lazuli", "La redstone", "Le cuivre"], answer: 2, tag: "Minerais & grottes", explanation: "Le minerai de redstone donne de la poudre de redstone." },
+    { question: "Avec quoi fabrique-t-on des torches, en plus d'un bâton ?", choices: ["Du charbon", "Du fer", "De l'or", "Une émeraude"], answer: 0, tag: "Minerais & grottes", explanation: "Un morceau de charbon posé sur un bâton donne 4 torches." },
+    { question: "Quel mob aveugle garde les cités antiques, tout au fond des grottes ?", choices: ["Le Creeper", "Le Ghast", "Le Warden", "Le Golem de fer"], answer: 2, tag: "Minerais & grottes", explanation: "Le Warden ne voit rien : il repère les joueurs au bruit qu'ils font." }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var screens = ["home", "question", "end"];
+  function show(name) {
+    screens.forEach(function (s) { $("screen-" + s).hidden = s !== name; });
+    var el = $("screen-" + name); el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
+  }
+  function store(key, val) {
+    try { if (val === undefined) return JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify(val)); } catch (e) { return null; }
+  }
+
+  // ---------- Réglages ----------
+  var settings = { theme: "tous", level: "facile", count: 10 };
+  document.querySelectorAll("[data-group]").forEach(function (group) {
+    group.addEventListener("click", function (e) {
+      var b = e.target.closest(".opt"); if (!b) return;
+      group.querySelectorAll(".opt").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      var v = b.dataset.value;
+      settings[group.dataset.group] = group.dataset.group === "count" ? parseInt(v, 10) : v;
+      showBest();
+      showBankInfo();
+    });
+  });
+  // Un meilleur score par combinaison thème / difficulté / nombre de questions
+  function bestKey() { return "quiz-blocs-best-" + settings.theme + "-" + settings.level + "-" + settings.count; }
+  function themeLabel() {
+    var b = document.querySelector('[data-group="theme"] [data-value="' + settings.theme + '"]');
+    return b ? b.textContent : settings.theme;
+  }
+  function showBest() {
+    var b = store(bestKey());
+    $("best").textContent = "";
+    if (!b) return;
+    $("best").textContent = "Meilleur score (" + themeLabel() + " · " + settings.level + " · " + settings.count + " questions) : ";
+    var v = document.createElement("b"); v.textContent = b + " XP"; $("best").appendChild(v);
+  }
+  showBest();
+
+  // ---------- Banque de questions (fichier banque-questions.js, créé par generer-banque.bat) ----------
+  var BANK = (window.QUIZ_BANK || []).filter(function (q) {
+    return q && q.id && q.question && q.choices && q.choices.length === 4 && q.answer >= 0 && q.answer <= 3;
+  });
+  function poolFor(theme, level) {
+    return BANK.filter(function (q) { return q.level === level && (theme === "tous" || q.theme === theme); });
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  // L'ordre des choix est mélangé à chaque partie
+  function prepare(q) {
+    var order = shuffle([0, 1, 2, 3]);
+    return { question: q.question, choices: order.map(function (k) { return q.choices[k]; }), answer: order.indexOf(q.answer),
+             explanation: q.explanation || "", tag: q.tag || "" };
+  }
+
+  // Tire les questions de la partie : d'abord celles jamais jouées pour ce thème et ce niveau ;
+  // quand toutes ont été jouées, on recommence un nouveau tour.
+  function getQuestions() {
+    var pool = poolFor(settings.theme, settings.level);
+    if (!pool.length) return backupSet(BANK.length ? "aucune question pour ce thème et ce niveau" : "fichier banque-questions.js introuvable ou vide");
+    var seenKey = "quiz-blocs-vues-" + settings.theme + "-" + settings.level;
+    var seen = store(seenKey) || [];
+    var picked = shuffle(pool.filter(function (q) { return seen.indexOf(q.id) < 0; })).slice(0, settings.count);
+    if (picked.length < settings.count) {
+      seen = [];
+      var rest = shuffle(pool.filter(function (q) { return picked.indexOf(q) < 0; }));
+      picked = picked.concat(rest.slice(0, settings.count - picked.length));
+    }
+    picked.forEach(function (q) { seen.push(q.id); });
+    store(seenKey, seen);
+    return { questions: picked.map(prepare) };
+  }
+  function backupSet(reason) {
+    var list = shuffle(BACKUP.slice()).slice(0, Math.min(settings.count, BACKUP.length));
+    return { questions: list.map(prepare), backup: true, reason: reason };
+  }
+
+  // Coin inférieur droit : taille de la banque et nombre de questions pour les réglages choisis
+  function showBankInfo() {
+    var el = $("bank-info");
+    el.textContent = "";
+    if (!BANK.length) { el.textContent = "Banque de questions absente : lancez generer-banque.bat"; return; }
+    var b = document.createElement("b"); b.textContent = "Banque : " + BANK.length.toLocaleString("fr-FR") + " questions";
+    el.appendChild(b);
+    el.appendChild(document.createTextNode(" · " + poolFor(settings.theme, settings.level).length + " pour ce thème et ce niveau"));
+  }
+  showBankInfo();
+
+  // ---------- Partie ----------
+  var game = null;
+
+  function start() {
+    var res = getQuestions();
+    var note = "";
+    if (res.backup) note = "Banque de questions indisponible (" + res.reason + "). Partie lancée avec les questions de secours.";
+    else if (res.questions.length < settings.count) note = "Seulement " + res.questions.length + " questions disponibles pour ce thème et ce niveau : cette partie ne compte pas pour les records.";
+    $("notice").textContent = note;
+    $("notice").hidden = !note;
+    // Une partie avec les questions de secours, ou avec moins de questions que prévu, ne compte pas pour les records.
+    var counts = !res.backup && res.questions.length === settings.count;
+    game = { questions: res.questions, index: 0, score: 0, streak: 0, bestStreak: 0, results: [], bestKey: counts ? bestKey() : null };
+    buildDots();
+    showQuestion();
+  }
+
+  function buildDots() {
+    $("dots").innerHTML = "";
+    game.questions.forEach(function () { $("dots").appendChild(document.createElement("span")); });
+  }
+
+  // Juste après l'affichage d'une question, les réponses ignorent les clics un court instant
+  // (évite qu'un double-clic sur « Suivante » réponde à la question suivante).
+  var LOCK_MS = 700;
+  var timerId = null, deadline = 0, readyAt = 0;
+  function showQuestion() {
+    readyAt = Date.now() + LOCK_MS;
+    var q = game.questions[game.index];
+    show("question");
+    $("q-count").textContent = "Question " + (game.index + 1) + " / " + game.questions.length;
+    $("q-score").textContent = game.score + " XP";
+    $("q-streak").hidden = game.streak < 2;
+    $("q-streak").textContent = "Série de " + game.streak;
+    $("q-tag").textContent = q.tag || "";
+    $("q-tag").hidden = !q.tag;
+    $("q-text").textContent = q.question;
+    $("feedback").hidden = true;
+    var dots = $("dots").children;
+    for (var i = 0; i < dots.length; i++) dots[i].classList.toggle("now", i === game.index);
+
+    var box = $("answers"); box.innerHTML = "";
+    q.choices.forEach(function (c, i) {
+      var b = document.createElement("button");
+      b.className = "answer";
+      b.innerHTML = '<span class="key">' + "ABCD"[i] + "</span><span></span>";
+      b.lastChild.textContent = c;
+      b.addEventListener("click", function () { if (Date.now() >= readyAt) answer(i); });
+      box.appendChild(b);
+    });
+    startTimer();
+  }
+
+  function startTimer() {
+    clearInterval(timerId);
+    deadline = Date.now() + TIME * 1000;
+    var bar = $("timer-bar");
+    timerId = setInterval(function () {
+      var left = Math.max(0, deadline - Date.now()) / 1000;
+      // la barre descend par crans, comme une jauge du jeu
+      bar.style.transform = "scaleX(" + (Math.ceil(left / TIME * 20) / 20) + ")";
+      if (left <= 0) answer(-1);
+    }, 100);
+  }
+
+  function answer(choice) {
+    if (!$("feedback").hidden) return;
+    clearInterval(timerId);
+    var q = game.questions[game.index];
+    var left = Math.max(0, deadline - Date.now()) / 1000;
+    var ok = choice === q.answer;
+    var gained = 0;
+    if (ok) {
+      game.streak++;
+      game.bestStreak = Math.max(game.bestStreak, game.streak);
+      gained = 100 + Math.round(left / TIME * 50) + (game.streak >= 3 ? 25 : 0);
+      game.score += gained;
+    } else {
+      game.streak = 0;
+    }
+    game.results.push({ q: q, choice: choice, ok: ok });
+
+    var buttons = $("answers").children;
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].disabled = true;
+      if (i === q.answer) buttons[i].classList.add("correct");
+      else if (i === choice) buttons[i].classList.add("wrong");
+      else buttons[i].classList.add("dim");
+    }
+    var dot = $("dots").children[game.index];
+    dot.classList.remove("now"); dot.classList.add(ok ? "ok" : "ko");
+    $("q-score").textContent = game.score + " XP";
+
+    var v = $("verdict");
+    v.className = "verdict " + (ok ? "ok" : "ko");
+    v.textContent = ok ? "Bonne réponse ! +" + gained + " XP" : (choice === -1 ? "Temps écoulé !" : "Raté ! C'était : " + q.choices[q.answer]);
+    $("explanation").textContent = q.explanation || "";
+    $("next").textContent = game.index + 1 < game.questions.length ? "Suivante" : "Voir mon score";
+    $("feedback").hidden = false;
+    $("next").focus();
+
+    if (ok) {
+      var r = buttons[q.answer].getBoundingClientRect();
+      xpBurst(r.left + r.width / 2, r.top + r.height / 2, 26);
+    } else {
+      var rb = (choice >= 0 ? buttons[choice] : buttons[q.answer]).getBoundingClientRect();
+      breakBurst(rb.left + rb.width / 2, rb.top + rb.height / 2);
+    }
+  }
+
+  $("next").addEventListener("click", function () {
+    game.index++;
+    if (game.index < game.questions.length) showQuestion(); else finish();
+  });
+
+  function finish() {
+    show("end");
+    var total = game.questions.length;
+    var good = game.results.filter(function (r) { return r.ok; }).length;
+    var ratio = good / total;
+    var n = ratio >= .9 ? 3 : ratio >= .6 ? 2 : ratio >= .3 ? 1 : 0;
+    $("end-rank").textContent = ["Apprenti mineur", "Mineur de fer", "Mineur de diamant", "Légende du serveur"][n];
+    $("end-title").textContent = ["Retourne miner un peu !", "Pas mal, continue à explorer !", "Belle expédition !", "Score de légende !"][n];
+    var gems = $("gems").children;
+    for (var i = 0; i < 3; i++) {
+      gems[i].className = "gem" + (i < n ? " on" : "");
+      gems[i].style.animationDelay = (i * 0.25) + "s";
+    }
+    countUp($("end-score"), game.score);
+    $("end-sub").textContent = good + " bonne" + (good > 1 ? "s" : "") + " réponse" + (good > 1 ? "s" : "") + " sur " + total +
+      (game.bestStreak >= 2 ? " · meilleure série : " + game.bestStreak : "");
+
+    var best = game.bestKey ? store(game.bestKey) || 0 : 0;
+    $("end-best").innerHTML = "";
+    if (game.bestKey && game.score > best && game.score > 0) {
+      store(game.bestKey, game.score);
+      $("end-best").innerHTML = '<span class="new-best">Nouveau record !</span>';
+    }
+    var review = $("review"); review.innerHTML = "";
+    game.results.forEach(function (r) {
+      var d = document.createElement("div");
+      d.className = r.ok ? "" : "ko";
+      var b = document.createElement("b"); b.textContent = (r.ok ? "✓ " : "✗ ") + r.q.question;
+      var s = document.createElement("span"); s.textContent = "Réponse : " + r.q.choices[r.q.answer];
+      d.appendChild(b); d.appendChild(s); review.appendChild(d);
+    });
+    if (n >= 2) for (var k = 0; k < 5; k++) setTimeout(function () { xpBurst(Math.random() * innerWidth, Math.random() * innerHeight * .5, 20); }, k * 250);
+    showBest();
+  }
+
+  function countUp(el, target) {
+    if (reduceMotion) { el.textContent = target; return; }
+    var t0 = performance.now();
+    (function step(t) {
+      var p = Math.min(1, (t - t0) / 1200);
+      el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+
+  $("start").addEventListener("click", start);
+  $("replay").addEventListener("click", start);
+  $("home").addEventListener("click", function () { show("home"); $("notice").hidden = true; });
+
+  document.addEventListener("keydown", function (e) {
+    if ($("screen-question").hidden) return;
+    var k = e.key.toLowerCase();
+    var idx = "1234".indexOf(k); if (idx < 0) idx = "abcd".indexOf(k);
+    if (idx >= 0 && $("feedback").hidden) { var b = $("answers").children[idx]; if (b) { e.preventDefault(); b.click(); } }
+  });
+
+  // ---------- Décor : nuages carrés et sol en blocs ----------
+  (function world() {
+    var c = $("world"), ctx = c.getContext("2d"), W, H, B, clouds = [], ground = [];
+    function rnd(seed) { var x = Math.sin(seed) * 10000; return x - Math.floor(x); }
+    function setup() {
+      W = c.width = innerWidth; H = c.height = innerHeight;
+      B = Math.max(28, Math.round(Math.min(W, H) / 22));
+      clouds = [];
+      for (var i = 0; i < 6; i++) clouds.push({ x: Math.random() * W, y: 20 + Math.random() * H * .35, w: 3 + Math.floor(Math.random() * 4), v: .1 + Math.random() * .2 });
+      ground = [];
+      var cols = Math.ceil(W / B) + 1, h = 3;
+      for (var x = 0; x < cols; x++) { h = Math.max(2, Math.min(4, h + Math.round(rnd(x * 7.3) * 2 - 1))); ground.push(h); }
+    }
+    function block(x, y, top) {
+      var s = B / 8;
+      ctx.fillStyle = top ? "#8a5a33" : "#8a5a33"; ctx.fillRect(x, y, B, B);
+      for (var i = 0; i < 8; i++) for (var j = 0; j < 8; j++) {
+        var n = rnd(x * 3.1 + y * 1.7 + i * 13 + j * 7);
+        if (top && j < 3 - (n > .6 ? 0 : 1)) ctx.fillStyle = n > .5 ? "#6cb83a" : "#5fa832";
+        else ctx.fillStyle = n > .82 ? "#6b4325" : n < .12 ? "#a8744a" : "#8a5a33";
+        ctx.fillRect(x + i * s, y + j * s, Math.ceil(s), Math.ceil(s));
+      }
+      ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.strokeRect(x + .5, y + .5, B - 1, B - 1);
+    }
+    function drawGround() {
+      for (var col = 0; col < ground.length; col++) {
+        var h = ground[col];
+        for (var r = 0; r < h; r++) block(col * B, H - (r + 1) * B, r === h - 1);
+      }
+    }
+    setup(); addEventListener("resize", setup);
+    function frame() {
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#fff8d8"; ctx.fillRect(W * .82, H * .1, B * 2.2, B * 2.2);   // soleil carré
+      clouds.forEach(function (cl) {
+        cl.x += reduceMotion ? 0 : cl.v; if (cl.x > W + cl.w * B) cl.x = -cl.w * B * 2;
+        ctx.fillStyle = "rgba(255,255,255,.92)";
+        ctx.fillRect(cl.x, cl.y, cl.w * B * 1.2, B * .8);
+        ctx.fillRect(cl.x + B * .6, cl.y - B * .5, cl.w * B * .6, B * .6);
+      });
+      drawGround();
+      if (!reduceMotion) requestAnimationFrame(frame);
+    }
+    frame();
+  })();
+
+  // ---------- Effets : orbes d'XP et débris de bloc ----------
+  var fx = $("fx"), fctx = fx.getContext("2d"), parts = [], running = false;
+  function resizeFx() { fx.width = innerWidth; fx.height = innerHeight; }
+  resizeFx(); addEventListener("resize", resizeFx);
+  function xpBurst(x, y, n) {
+    if (reduceMotion) return;
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * 6.28, v = 2 + Math.random() * 5;
+      parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 3, g: .18, life: 1, size: 6 + Math.random() * 5, color: Math.random() > .5 ? "#c8ff4a" : "#4ae06b", glow: true });
+    }
+    run();
+  }
+  function breakBurst(x, y) {
+    if (reduceMotion) return;
+    for (var i = 0; i < 14; i++) {
+      var a = Math.random() * 6.28, v = 1 + Math.random() * 4;
+      parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, g: .25, life: 1, size: 5 + Math.random() * 4, color: Math.random() > .5 ? "#6f7379" : "#4a4d52" });
+    }
+    run();
+  }
+  function run() { if (!running) { running = true; requestAnimationFrame(tick); } }
+  function tick() {
+    fctx.clearRect(0, 0, fx.width, fx.height);
+    parts = parts.filter(function (p) { return p.life > 0; });
+    parts.forEach(function (p) {
+      p.x += p.vx; p.y += p.vy; p.vy += p.g; p.vx *= .98; p.life -= .02;
+      fctx.globalAlpha = Math.max(0, p.life);
+      if (p.glow) { fctx.fillStyle = "rgba(200,255,74,.35)"; fctx.fillRect(p.x - p.size * .8, p.y - p.size * .8, p.size * 1.6, p.size * 1.6); }
+      fctx.fillStyle = p.color;
+      fctx.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), Math.round(p.size), Math.round(p.size));
+    });
+    fctx.globalAlpha = 1;
+    if (parts.length) requestAnimationFrame(tick); else running = false;
+  }
+})();
+</script>
+</body>
+</html>
